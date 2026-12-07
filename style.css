@@ -903,3 +903,8 @@ body:not(.is-admin) #soldSync { display: none; }
 .master-tbl td.edit-col { width: 84px; padding: 3px 4px; }
 .master-tbl td.edit-col input.cell-in { width: 100%; padding: 3px 6px; }
 body.read-only .sku-del { display: none; }
+
+/* Choosing the syncing laptop. */
+.sync-pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+.sync-pick select { width: auto; min-width: 220px; }
+.tag.chosen { color: var(--accent); border-color: currentColor; background: transparent; font-weight: 600; }

@@ -304,6 +304,12 @@ open.
   leaves a note in `rack_sync` (name `jsterp-4kb`). The others stand by,
   asking JSTERP for one row to be sure they are still signed in. When no
   laptop has synced for 45 seconds, the next to check in takes over.
+- **Syncing laptop** (Accounts page, admins): pick the laptop that syncs, or
+  Automatic. The chosen one syncs whenever it is on, unpaused and its last
+  JSTERP round worked; the others wait while it has synced in the last 45
+  seconds, and stand in when it has not. It takes [`sql/sync-laptop-choice.sql`](sql/sync-laptop-choice.sql)
+  (`rack_sync_devices.preferred`, `rack_prefer_device()`, `jst_checkin()`);
+  until that has been run the chooser stays hidden.
 - Every laptop is listed on the **Accounts** page: its JSTERP account, whether
   it is syncing, on standby, signed out or offline, and its extension version.
   An admin can rename, approve, pause or remove it there.

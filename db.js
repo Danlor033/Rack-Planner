@@ -471,18 +471,32 @@ const DB = (function () {
   };
 
   // The Chromes with the 4KB sync extension. Each checks in every 30 seconds.
-  const DEVICE_COLUMNS = "id,name,approved,paused,mode,version,platform,jst_user,jst_ok,jst_message," +
-    "last_seen,last_sync_at,last_changed,created_at";
+  // "preferred" (the laptop chosen to sync) comes with sql/sync-laptop-choice.sql;
+  // until that has been run, the list is read without it and canPrefer is false.
+  let DEVICE_COLUMNS = "id,name,approved,paused,mode,version,platform,jst_user,jst_ok,jst_message," +
+    "last_seen,last_sync_at,last_changed,created_at,preferred";
   const devices = {
+    canPrefer: true,
     async list() {
       if (!configured()) return [];
-      return rest("rack_sync_devices", { query: "?select=" + DEVICE_COLUMNS + "&order=created_at" });
+      try {
+        return await rest("rack_sync_devices", { query: "?select=" + DEVICE_COLUMNS + "&order=created_at" });
+      } catch (e) {
+        if (!devices.canPrefer || !/preferred/.test(e.message)) throw e;
+        devices.canPrefer = false;
+        DEVICE_COLUMNS = DEVICE_COLUMNS.replace(",preferred", "");
+        return devices.list();
+      }
     },
     async update(id, fields) {
       const rows = await rest("rack_sync_devices", {
         method: "PATCH", query: "?id=eq." + encodeURIComponent(id) + "&select=" + DEVICE_COLUMNS, body: fields,
       });
       if (!rows.length) throw new Error("Only an admin can change the laptops.");
+    },
+    // The laptop that does the syncing, or null for any ready one.
+    async prefer(id) {
+      await rpc("rack_prefer_device", { p_id: id || null });
     },
     async remove(id) {
       await rest("rack_sync_devices", { method: "DELETE", query: "?id=eq." + encodeURIComponent(id), prefer: "return=minimal" });

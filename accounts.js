@@ -17,6 +17,7 @@ const Accounts = (function () {
     people: $("acctPeople"), peopleTable: $("peopleTable"), peopleNote: $("peopleNote"), personAdd: $("personAdd"),
     access: $("acctAccess"), accessText: $("accessText"), accessBtn: $("accessBtn"),
     laptops: $("laptopTable"), laptopSum: $("laptopSum"), download: $("extDownload"),
+    syncPick: $("syncPick"), syncPickWrap: $("syncPickWrap"),
     note: $("acctNote"),
     dialog: $("acctDialog"), dForm: $("acctForm"), dTitle: $("acctFormTitle"), dBody: $("acctFormBody"),
     dError: $("acctFormError"), dSave: $("acctFormSave"), dCancel: $("acctFormCancel"),
@@ -304,7 +305,7 @@ const Accounts = (function () {
     if (d.mode === "pending") return ["warn", "Waiting for approval", "Sign-in is required, so it syncs only once approved"];
     if (d.jst_ok === false) return ["bad", "JSTERP signed out", d.jst_message || "Sign in to JSTERP in this laptop's Chrome"];
     const synced = d.last_sync_at ? now() - new Date(d.last_sync_at).getTime() : Infinity;
-    if (d.mode === "sync" && synced < 90 * 1000) return ["good", "Syncing", "This one is reading JSTERP every 30 seconds"];
+    if (d.mode === "sync" && synced < 90 * 1000) return ["good", "Syncing", "This one is reading JSTERP every few seconds"];
     if (d.mode === "standby") return ["info", "Standby", "Signed in to JSTERP; takes over within a minute if the syncing laptop stops"];
     return ["warn", "Starting", ""];
   }
@@ -327,6 +328,7 @@ const Accounts = (function () {
           (d.platform ? '<small class="sub block">' + esc(d.platform) + "</small>" : "") + "</td>" +
           "<td>" + (d.jst_user ? esc(d.jst_user) : '<span class="sub">—</span>') + "</td>" +
           '<td><span class="state ' + st[0] + '" title="' + esc(st[2]) + '">' + st[1] + "</span>" +
+          (d.preferred ? ' <span class="tag chosen" title="Chosen to do the syncing">chosen</span>' : "") +
           (d.approved ? "" : ' <span class="tag" title="Needed once sign-in is required">not approved</span>') + "</td>" +
           '<td class="sub">' + ago(d.last_seen) + "</td>" +
           '<td class="sub">' + ago(d.last_sync_at) + (d.last_sync_at && d.last_changed ? " · " + d.last_changed + " changed" : "") + "</td>" +
@@ -340,12 +342,37 @@ const Accounts = (function () {
 
     const ready = laptops.filter((d) => ["good", "info"].indexOf(laptopState(d)[0]) >= 0);
     const syncing = laptops.find((d) => laptopState(d)[0] === "good");
+    const chosen = laptops.find((d) => d.preferred);
     el.laptopSum.innerHTML = !laptops.length ? "Install the extension on a laptop to start."
       : (syncing ? "<b>" + esc(syncing.name) + "</b> is syncing. " : "<b>No laptop is syncing right now.</b> ") +
+        (chosen && syncing && chosen !== syncing ? "The chosen laptop, <b>" + esc(chosen.name) + "</b>, is " +
+          laptopState(chosen)[1].toLowerCase() + ", so another is standing in. " : "") +
         ready.length + " of " + laptops.length + " laptop" + (laptops.length === 1 ? "" : "s") + " ready. " +
-        "One syncs at a time; if it stops, another that is ready takes over within a minute.";
+        (chosen ? "If " + esc(chosen.name) + " stops, another that is ready takes over within a minute, and it takes back over when it is ready again."
+          : "One syncs at a time; if it stops, another that is ready takes over within a minute.");
     el.laptopSum.classList.toggle("bad-text", !!laptops.length && !syncing);
+
+    // Which laptop syncs: one chosen here, or any that is ready.
+    el.syncPickWrap.hidden = !Auth.isAdmin() || !laptops.length || !DB.devices.canPrefer;
+    if (document.activeElement !== el.syncPick) {
+      el.syncPick.innerHTML = '<option value="">Automatic \u2014 any ready laptop</option>' +
+        laptops.filter((d) => d.approved || !Auth.required()).map((d) => '<option value="' + d.id + '"' +
+          (d.preferred ? " selected" : "") + ">" + esc(d.name) + (d.jst_user ? " \u00b7 " + esc(d.jst_user) : "") + "</option>").join("");
+    }
   }
+
+  el.syncPick.addEventListener("change", async function () {
+    const d = laptops.find((x) => x.id === el.syncPick.value);
+    try {
+      await DB.devices.prefer(el.syncPick.value);
+      say(d ? d.name + " will do the syncing from its next round (within 15 seconds), while it is on and signed in to JSTERP."
+        : "Any ready laptop syncs again.");
+    } catch (ex) {
+      say(ex.message, true);
+    }
+    el.syncPick.blur();
+    await refresh();
+  });
 
   el.laptops.addEventListener("change", async function (e) {
     const input = e.target.closest("input[data-rename]");
